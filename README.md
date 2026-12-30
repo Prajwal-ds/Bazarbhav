@@ -26,7 +26,7 @@ BazarBhav combines daily mandi arrivals, modal prices, and weather spoilage risk
 ## Project Structure
 
 ```text
-mandipulse/
+bazarbhav/
 ├── app.py                 # Streamlit UI (Agri-Fintech theme, Field + Analyst views)
 ├── core/
 │   ├── graphics.py        # Self-contained inline SVG logo, 5 crops, weather & hero cards
