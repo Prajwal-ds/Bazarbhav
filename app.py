@@ -46,6 +46,7 @@ from core.farmer_tools import (
 )
 from core.graphics import (
     get_crop_svg,
+    get_farm_background_html,
     get_weather_icon_svg,
     render_brand_header_html,
     render_crop_hero_card_html,
@@ -67,22 +68,58 @@ st.set_page_config(
 
 AGRI_FINTECH_CSS = """
 <style>
-    /* Soil & Harvest — warm outdoor-readable gradient + subtle organic dot texture */
+    /* Transparent Streamlit shell so the animated rural farm scenery shows through */
+    html,
+    body {
+        background-color: #FAF7F2 !important;
+    }
     .stApp,
-    [data-testid="stAppViewContainer"],
-    [data-testid="stMain"] {
-        background: linear-gradient(135deg, #FAF7F2 0%, #F3EFE6 50%, #EEF4EE 100%) !important;
+    [data-testid="stAppViewContainer"] {
+        background: transparent !important;
         color: #111827 !important;
     }
-    .stApp::before {
-        content: "";
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        background-image: radial-gradient(rgba(200, 138, 46, 0.11) 1px, transparent 1px);
-        background-size: 28px 28px;
-        opacity: 0.55;
-        z-index: 0;
+    [data-testid="stMain"] {
+        background: transparent !important;
+        position: relative;
+        z-index: 1;
+        color: #111827 !important;
+    }
+    /* Frosted glassmorphism overrides so all cards stay razor-sharp over farm scenery */
+    .bb-hero-card,
+    .bb-panel-card,
+    .bb-kpi-card,
+    .bb-trust-card,
+    .bb-khata-card,
+    .bb-msp-card,
+    .bb-scheme-card,
+    .bb-telemetry-card,
+    .bb-crop-tile,
+    .bb-context-strip {
+        background: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(10px) !important;
+        -webkit-backdrop-filter: blur(10px) !important;
+        border: 1px solid rgba(27, 67, 50, 0.12) !important;
+        box-shadow: 0 8px 24px rgba(27, 67, 50, 0.08) !important;
+    }
+    .bb-crop-tile-active {
+        background: rgba(253, 243, 225, 0.92) !important;
+        border: 2.5px solid #C88A2E !important;
+        box-shadow: 0 8px 22px rgba(200, 138, 46, 0.24) !important;
+    }
+    .bb-winner-banner {
+        background: linear-gradient(135deg, rgba(236, 253, 245, 0.92) 0%, rgba(220, 252, 231, 0.92) 100%) !important;
+        backdrop-filter: blur(10px) !important;
+        -webkit-backdrop-filter: blur(10px) !important;
+    }
+    .stTabs [data-baseweb="tab-list"] {
+        background: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(10px) !important;
+        -webkit-backdrop-filter: blur(10px) !important;
+    }
+    [data-testid="stExpander"] {
+        background: rgba(255, 255, 255, 0.88) !important;
+        backdrop-filter: blur(10px) !important;
+        -webkit-backdrop-filter: blur(10px) !important;
     }
     header[data-testid="stHeader"] {
         background: transparent !important;
@@ -1616,7 +1653,7 @@ commodities = list_commodities(df_all)
 if "lang" not in st.session_state:
     st.session_state["lang"] = "mr"
 
-hdr_left, hdr_right = st.columns([3.8, 1.2], vertical_alignment="center")
+hdr_left, hdr_right = st.columns([3.5, 1.5], vertical_alignment="center")
 with hdr_right:
     chosen_lang = st.radio(
         "Language / भाषा",
@@ -1627,9 +1664,21 @@ with hdr_right:
         key="lang_toggle",
     )
     st.session_state["lang"] = "mr" if chosen_lang == "मराठी" else "en"
+    lang = st.session_state["lang"]
+    is_mr = lang == "mr"
+    animate_bg = st.toggle(
+        "🌾 शेत अ‍ॅनिमेशन" if is_mr else "🌾 Farm Animation",
+        value=True,
+        key="farm_bg_anim_toggle",
+        help=(
+            "हलणारे केळी/कडुलिंबाचे झाड व ट्रॅक्टर अ‍ॅनिमेशन चालू किंवा बंद करा."
+            if is_mr
+            else "Turn the swaying trees, drifting clouds, and horizon tractor animation on or off."
+        ),
+    )
 
-lang = st.session_state["lang"]
-is_mr = lang == "mr"
+# Living rural Maharashtra farm backdrop (pure inline SVG + CSS, or local assets/farm_bg.mp4)
+st.markdown(get_farm_background_html(animate=animate_bg), unsafe_allow_html=True)
 
 with hdr_left:
     st.markdown(render_brand_header_html(is_mr), unsafe_allow_html=True)
