@@ -45,6 +45,7 @@ from core.farmer_tools import (
     get_maharashtra_schemes,
 )
 from core.graphics import (
+    get_crop_svg,
     get_weather_icon_svg,
     render_brand_header_html,
     render_crop_hero_card_html,
@@ -66,11 +67,11 @@ st.set_page_config(
 
 AGRI_FINTECH_CSS = """
 <style>
-    /* Layered soft Agri-Fintech gradient + subtle organic dot texture */
+    /* Soil & Harvest — warm outdoor-readable gradient + subtle organic dot texture */
     .stApp,
     [data-testid="stAppViewContainer"],
     [data-testid="stMain"] {
-        background: linear-gradient(135deg, #EEF6F0 0%, #F7FAF8 45%, #EAF3EC 100%) !important;
+        background: linear-gradient(135deg, #FAF7F2 0%, #F3EFE6 50%, #EEF4EE 100%) !important;
         color: #111827 !important;
     }
     .stApp::before {
@@ -78,8 +79,8 @@ AGRI_FINTECH_CSS = """
         position: fixed;
         inset: 0;
         pointer-events: none;
-        background-image: radial-gradient(rgba(27, 67, 50, 0.08) 1px, transparent 1px);
-        background-size: 26px 26px;
+        background-image: radial-gradient(rgba(200, 138, 46, 0.11) 1px, transparent 1px);
+        background-size: 28px 28px;
         opacity: 0.55;
         z-index: 0;
     }
@@ -629,12 +630,12 @@ AGRI_FINTECH_CSS = """
         line-height: 1.15;
     }
     .bb-brand-tag {
-        background: #DCFCE7;
-        color: #1B4332;
-        border: 1px solid #86EFAC;
+        background: #FDF3E1;
+        color: #7C4D0C;
+        border: 1.5px solid #C88A2E;
         font-size: 0.78rem;
-        font-weight: 700;
-        padding: 0.14rem 0.6rem;
+        font-weight: 800;
+        padding: 0.16rem 0.65rem;
         border-radius: 999px;
     }
     .bb-brand-sub {
@@ -713,11 +714,132 @@ AGRI_FINTECH_CSS = """
         color: #64748B;
     }
     .bb-hero-price {
-        font-size: 2.35rem;
+        font-size: 2.6rem;
         font-weight: 800;
-        color: #0F172A;
-        line-height: 1.08;
+        color: #111827;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
         margin: 0.18rem 0;
+    }
+    /* Tap-to-Select Crop Cards (Soil & Harvest + Harvest Gold active state) */
+    .bb-crop-section-lbl {
+        font-size: 0.88rem;
+        font-weight: 800;
+        color: #1B4332;
+        margin: 0.25rem 0 0.2rem 0;
+    }
+    .bb-crop-tile {
+        background: rgba(255, 255, 255, 0.96);
+        border: 1.5px solid #E5DCCB;
+        border-radius: 16px;
+        padding: 0.65rem 0.5rem 0.55rem 0.5rem;
+        text-align: center;
+        box-shadow: 0 4px 12px rgba(27, 67, 50, 0.05);
+        transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        margin-bottom: 0.25rem;
+    }
+    .bb-crop-tile-active {
+        background: linear-gradient(180deg, #FFFDF7 0%, #FDF3E1 100%);
+        border: 2.5px solid #C88A2E;
+        box-shadow: 0 8px 20px rgba(200, 138, 46, 0.22);
+    }
+    .bb-crop-tile-svg {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        margin-bottom: 0.22rem;
+    }
+    .bb-crop-tile-name {
+        font-size: 0.94rem;
+        font-weight: 800;
+        color: #1B4332;
+        line-height: 1.2;
+    }
+    .bb-crop-tile-sub {
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: #64748B;
+        margin-top: 0.08rem;
+    }
+    .bb-crop-tile-price {
+        font-size: 0.96rem;
+        font-weight: 800;
+        color: #111827;
+        margin-top: 0.22rem;
+    }
+    .bb-crop-tile-badge {
+        display: inline-block;
+        background: #C88A2E;
+        color: #FFFFFF;
+        font-size: 0.68rem;
+        font-weight: 800;
+        padding: 0.08rem 0.45rem;
+        border-radius: 999px;
+        margin-top: 0.2rem;
+    }
+    .bb-crop-tile-idle {
+        display: inline-block;
+        background: #F3EFE6;
+        color: #64748B;
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 0.08rem 0.45rem;
+        border-radius: 999px;
+        margin-top: 0.2rem;
+    }
+    /* Trust-Building Price & Profit Clarity Strip */
+    .bb-trust-strip {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.75rem;
+        margin: 0.25rem 0 0.55rem 0;
+    }
+    .bb-trust-card {
+        background: rgba(255, 255, 255, 0.95);
+        border: 1.5px solid #E5DCCB;
+        border-left: 5px solid #C88A2E;
+        border-radius: 14px;
+        padding: 0.72rem 0.95rem;
+        box-shadow: 0 4px 12px rgba(27, 67, 50, 0.05);
+    }
+    .bb-trust-lbl {
+        font-size: 0.74rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: #64748B;
+    }
+    .bb-trust-val {
+        font-size: 1.18rem;
+        font-weight: 800;
+        color: #111827;
+        margin-top: 0.14rem;
+        line-height: 1.25;
+    }
+    .bb-trust-sub {
+        font-size: 0.79rem;
+        font-weight: 600;
+        color: #475569;
+        margin-top: 0.15rem;
+        line-height: 1.35;
+    }
+    /* My Farm (माझी शेती) Bar */
+    .bb-myfarm-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        background: #FDF3E1;
+        border: 1.5px solid #C88A2E;
+        color: #7C4D0C;
+        border-radius: 999px;
+        padding: 0.28rem 0.85rem;
+        font-size: 0.84rem;
+        font-weight: 800;
+    }
+    @media (max-width: 900px) {
+        .bb-trust-strip {
+            grid-template-columns: 1fr;
+        }
     }
     .bb-hero-unit {
         font-size: 0.84rem;
@@ -1527,10 +1649,72 @@ tab_tools_lbl = (
 tab_field, tab_analyst, tab_tools = st.tabs([tab_field_lbl, tab_analyst_lbl, tab_tools_lbl])
 
 # ---------------------------------------------------------------------------
-# TAB 1: FIELD MODE (Uncluttered, Mobile-Friendly + City Search)
+# TAB 1: FIELD MODE (Soil & Harvest, My Farm Memory & Tap-to-Select Crops)
 # ---------------------------------------------------------------------------
 with tab_field:
-    s_col, f1, f2 = st.columns([1.8, 1.2, 1.0])
+    # Hydrate "My Farm" (माझी शेती) from URL query params on first visit
+    if "my_farm_initialized" not in st.session_state:
+        st.session_state["my_farm_initialized"] = True
+        qp_mandi = st.query_params.get("mandi")
+        qp_crop = st.query_params.get("crop")
+        if qp_mandi in mandis and qp_crop in commodities:
+            st.session_state["my_farm"] = {"mandi": qp_mandi, "crop": qp_crop}
+            st.session_state["selected_mandi"] = qp_mandi
+            st.session_state["selected_commodity"] = qp_crop
+        else:
+            st.session_state.setdefault("my_farm", None)
+
+    if "selected_commodity" not in st.session_state or st.session_state["selected_commodity"] not in commodities:
+        st.session_state["selected_commodity"] = (
+            "Banana" if "Banana" in commodities else commodities[0]
+        )
+    if "selected_mandi" not in st.session_state or st.session_state["selected_mandi"] not in mandis:
+        st.session_state["selected_mandi"] = "Jalgaon" if "Jalgaon" in mandis else mandis[0]
+
+    # My Farm (माझी शेती) one-tap memory bar
+    saved_farm = st.session_state.get("my_farm")
+    mf_l, mf_r = st.columns([3.0, 1.3], vertical_alignment="center")
+    with mf_l:
+        if saved_farm:
+            sf_m = saved_farm["mandi"]
+            sf_c = saved_farm["crop"]
+            sf_m_disp = f"{MANDI_NAMES_MR.get(sf_m, sf_m)} ({sf_m})" if is_mr else f"{sf_m} ({MANDI_NAMES_MR.get(sf_m, sf_m)})"
+            sf_c_disp = f"{COMMODITY_NAMES_MR.get(sf_c, sf_c)} ({sf_c})" if is_mr else f"{sf_c} ({COMMODITY_NAMES_MR.get(sf_c, sf_c)})"
+            load_lbl = (
+                f"⭐ माझी शेती: {sf_m_disp} • {sf_c_disp} (उघडा)"
+                if is_mr
+                else f"⭐ My Farm: {sf_m_disp} • {sf_c_disp} (1-Tap Open)"
+            )
+            if st.button(load_lbl, key="btn_myfarm_load", width="content"):
+                st.session_state["selected_mandi"] = sf_m
+                st.session_state["selected_commodity"] = sf_c
+                st.session_state["mandi_select"] = sf_m
+                st.rerun()
+        else:
+            st.markdown(
+                _compact_html(
+                    f'<span class="bb-myfarm-pill">⭐ {"माझी शेती जतन करा — तुमचा आवडता बाजार व पीक एक-टॅपमध्ये उघडा" if is_mr else "Save My Farm — open your favorite mandi & crop in one tap"}</span>'
+                ),
+                unsafe_allow_html=True,
+            )
+    with mf_r:
+        mf_b1, mf_b2 = st.columns([1.8, 0.85]) if saved_farm else (st.container(), None)
+        with mf_b1:
+            save_clicked = st.button(
+                "💾 माझी शेती जतन करा" if is_mr else "💾 Save as My Farm",
+                key="btn_myfarm_save",
+                width="stretch",
+            )
+        clear_clicked = False
+        if saved_farm and mf_b2 is not None:
+            with mf_b2:
+                clear_clicked = st.button(
+                    "✖ बदला" if is_mr else "✖ Clear",
+                    key="btn_myfarm_clear",
+                    width="stretch",
+                )
+
+    s_col, f1 = st.columns([1.6, 1.4])
     with s_col:
         city_query = st.text_input(
             "🔍 शहर / बाजार समिती शोधा" if is_mr else "🔍 Search City / Mandi",
@@ -1553,29 +1737,102 @@ with tab_field:
         )
         st.info(notice_txt)
 
-    default_idx = filtered_mandis.index("Jalgaon") if "Jalgaon" in filtered_mandis else 0
+    preferred_mandi = st.session_state["selected_mandi"]
+    default_mandi = (
+        preferred_mandi
+        if preferred_mandi in filtered_mandis
+        else ("Jalgaon" if "Jalgaon" in filtered_mandis else filtered_mandis[0])
+    )
+    if (
+        "mandi_select" not in st.session_state
+        or st.session_state["mandi_select"] not in filtered_mandis
+    ):
+        st.session_state["mandi_select"] = default_mandi
     with f1:
         mandi = st.selectbox(
             "📍 बाजार समिती (Mandi)" if is_mr else "📍 Mandi",
             options=filtered_mandis,
-            index=default_idx,
             format_func=lambda m: (
                 f"{MANDI_NAMES_MR.get(m, m)} ({m})" if is_mr else f"{m} ({MANDI_NAMES_MR.get(m, m)})"
             ),
             key="mandi_select",
         )
-    with f2:
-        commodity = st.selectbox(
-            "🌱 पीक (Crop)" if is_mr else "🌱 Crop",
-            options=commodities,
-            index=commodities.index("Banana") if "Banana" in commodities else 0,
-            format_func=lambda c: (
-                f"{COMMODITY_NAMES_MR.get(c, c)} ({c})"
-                if is_mr
-                else f"{c} ({COMMODITY_NAMES_MR.get(c, c)})"
-            ),
-            key="commodity_select",
+    st.session_state["selected_mandi"] = mandi
+
+    # Pre-fetch latest modal prices per crop for the selected mandi (for tap cards)
+    mandi_latest_prices: Dict[str, float] = {}
+    mandi_rows = df_all[df_all["mandi"] == mandi]
+    if not mandi_rows.empty:
+        latest_per_crop = mandi_rows.sort_values("date").groupby("commodity").tail(1)
+        for r in latest_per_crop.itertuples(index=False):
+            mandi_latest_prices[str(r.commodity)] = float(r.modal_price)
+
+    # Visual Tap-to-Select Crop Cards
+    st.markdown(
+        f'<div class="bb-crop-section-lbl">🌱 {"पीक निवडा (टॅप करा)" if is_mr else "Tap to Select Crop"}</div>',
+        unsafe_allow_html=True,
+    )
+    crop_cols = st.columns(len(commodities))
+    current_crop = st.session_state["selected_commodity"]
+    for idx, c_name in enumerate(commodities):
+        c_mr = COMMODITY_NAMES_MR.get(c_name, c_name)
+        is_selected = c_name == current_crop
+        c_price = mandi_latest_prices.get(c_name)
+        price_txt = f"₹{c_price:,.0f}/qtl" if c_price is not None else "—"
+        svg_mini = get_crop_svg(c_name, size=50)
+        tile_cls = "bb-crop-tile bb-crop-tile-active" if is_selected else "bb-crop-tile"
+        badge_html = (
+            f'<span class="bb-crop-tile-badge">✓ {"निवडले" if is_mr else "Selected"}</span>'
+            if is_selected
+            else f'<span class="bb-crop-tile-idle">{"पहा" if is_mr else "Tap"}</span>'
         )
+        title_line = c_mr if is_mr else c_name
+        sub_line = c_name if is_mr else c_mr
+        with crop_cols[idx]:
+            st.markdown(
+                _compact_html(
+                    f"""
+                    <div class="{tile_cls}">
+                      <div class="bb-crop-tile-svg">{svg_mini}</div>
+                      <div class="bb-crop-tile-name">{html.escape(title_line)}</div>
+                      <div class="bb-crop-tile-sub">{html.escape(sub_line)}</div>
+                      <div class="bb-crop-tile-price">{html.escape(price_txt)}</div>
+                      {badge_html}
+                    </div>
+                    """
+                ),
+                unsafe_allow_html=True,
+            )
+            btn_lbl = (f"✓ {title_line}" if is_selected else title_line)
+            if st.button(
+                btn_lbl,
+                type="primary" if is_selected else "secondary",
+                width="stretch",
+                key=f"crop_card_btn_{c_name}",
+            ):
+                st.session_state["selected_commodity"] = c_name
+                st.rerun()
+
+    commodity = st.session_state["selected_commodity"]
+
+    # Process My Farm Save / Clear actions with the active mandi + commodity
+    if save_clicked:
+        st.session_state["my_farm"] = {"mandi": mandi, "crop": commodity}
+        st.query_params["mandi"] = mandi
+        st.query_params["crop"] = commodity
+        st.toast(
+            f"माझी शेती जतन झाली: {MANDI_NAMES_MR.get(mandi, mandi)} • {COMMODITY_NAMES_MR.get(commodity, commodity)}"
+            if is_mr
+            else f"Saved My Farm: {mandi} • {commodity}",
+            icon="⭐",
+        )
+        st.rerun()
+    if clear_clicked:
+        st.session_state["my_farm"] = None
+        for qp_key in ("mandi", "crop"):
+            if qp_key in st.query_params:
+                del st.query_params[qp_key]
+        st.rerun()
 
     series_raw = filter_series(df_all, mandi, commodity)
     series_df, summary = compute_analytics(series_raw, z_threshold=2.0)
@@ -1584,6 +1841,59 @@ with tab_field:
 
     # Prominent Visual Crop Hero Card with inline SVG
     st.markdown(render_crop_hero_card_html(summary, is_mr), unsafe_allow_html=True)
+
+    # Trust-Building Profit & Price Clarity Strip
+    lot_qtl = float(st.session_state.get("ft_comp_qty", 20.0))
+    est_lot_value = summary.latest_modal_price * lot_qtl
+    base_gap_pct = summary.price_vs_baseline_pct
+    base_dir_lbl = (
+        ("७-दिवस सरासरीपेक्षा वर" if is_mr else "Above 7-day avg")
+        if base_gap_pct >= 0
+        else ("७-दिवस सरासरीपेक्षा खाली" if is_mr else "Below 7-day avg")
+    )
+    base_color = "#15803D" if base_gap_pct >= 0 else "#B91C1C"
+    msp_quick = check_msp_status(commodity, summary.latest_modal_price)
+    if msp_quick.is_msp_covered and msp_quick.msp_inr is not None:
+        msp_val_str = f"MSP ₹{msp_quick.msp_inr:,.0f}/qtl"
+        msp_sub_str = msp_quick.badge_mr if is_mr else msp_quick.badge_en
+        msp_c = "#15803D" if msp_quick.is_above_msp else "#B91C1C"
+    else:
+        msp_val_str = "बाजारभाव आधारित" if is_mr else "Market-Driven"
+        msp_sub_str = (
+            "केंद्रीय MSP नाही • पीक विमा व साठवणूक पर्याय पहा"
+            if is_mr
+            else "Non-MSP crop • See insurance & storage in Farmer Tools"
+        )
+        msp_c = "#1D4ED8"
+
+    st.markdown(
+        _compact_html(
+            f"""
+            <div class="bb-trust-strip">
+              <div class="bb-trust-card">
+                <div class="bb-trust-lbl">{"किमान–कमाल भाव व सरासरी तुलना" if is_mr else "Price Band & 7-Day Fairness"}</div>
+                <div class="bb-trust-val">₹{summary.latest_min_price:,.0f} – ₹{summary.latest_max_price:,.0f}</div>
+                <div class="bb-trust-sub" style="color:{base_color};">
+                  {base_gap_pct:+.1f}% {html.escape(base_dir_lbl)} (₹{summary.forecast_next_price:,.0f})
+                </div>
+              </div>
+              <div class="bb-trust-card" style="border-left-color:#15803D;">
+                <div class="bb-trust-lbl">{f"अंदाजित रक्कम ({lot_qtl:,.0f} क्विंटल)" if is_mr else f"Est. Gross Value ({lot_qtl:,.0f} qtl)"}</div>
+                <div class="bb-trust-val">₹{est_lot_value:,.0f}</div>
+                <div class="bb-trust-sub">
+                  {"वाहतूक व हमाली वजा करण्यासाठी 'शेतकरी साधने' पहा" if is_mr else "Net profit after transport & fees in Farmer Tools"}
+                </div>
+              </div>
+              <div class="bb-trust-card" style="border-left-color:{msp_c};">
+                <div class="bb-trust-lbl">{"हमीभाव व माहिती विश्वासार्हता" if is_mr else "MSP Check & Data Trust"}</div>
+                <div class="bb-trust-val" style="color:{msp_c};">{html.escape(msp_val_str)}</div>
+                <div class="bb-trust-sub">{html.escape(msp_sub_str)} • {html.escape(summary.latest_date)}</div>
+              </div>
+            </div>
+            """
+        ),
+        unsafe_allow_html=True,
+    )
 
     # Side-by-side Daily Brief + Weather Alert Cards
     bc1, bc2 = st.columns(2)
