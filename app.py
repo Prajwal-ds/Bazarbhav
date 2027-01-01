@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
@@ -36,6 +37,13 @@ from core.analytics import (
     load_mandi_data,
 )
 from core.audio import build_spoken_script, generate_audio_brief
+from core.farmer_tools import (
+    MSP_REFERENCE_2026_27,
+    calculate_farm_khata,
+    check_msp_status,
+    compare_mandi_net_profit,
+    get_maharashtra_schemes,
+)
 from core.graphics import (
     get_weather_icon_svg,
     render_brand_header_html,
@@ -327,6 +335,251 @@ AGRI_FINTECH_CSS = """
     [data-testid="stTextInput"] input:focus {
         border-color: #1B4332 !important;
         box-shadow: 0 0 0 2px rgba(27, 67, 50, 0.15) !important;
+    }
+    /* High-contrast Number Inputs (Farmer Tools) */
+    [data-testid="stNumberInput"] > div > div {
+        background-color: rgba(255, 255, 255, 0.96) !important;
+        border: 1.5px solid #CBD5E1 !important;
+        border-radius: 10px !important;
+    }
+    [data-testid="stNumberInput"] input {
+        background-color: transparent !important;
+        color: #111827 !important;
+        font-weight: 700 !important;
+    }
+    [data-testid="stNumberInput"] button {
+        background-color: #F1F5F9 !important;
+        color: #1B4332 !important;
+        border-color: #CBD5E1 !important;
+    }
+    [data-testid="stNumberInput"] button:hover {
+        background-color: #DCFCE7 !important;
+    }
+    /* Farmer Tools — Context Strip, Winner Banner, Khata Bar, MSP & Schemes */
+    .bb-context-strip {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.65rem;
+        background: rgba(255, 255, 255, 0.9);
+        border: 1px solid #CBD5E1;
+        border-radius: 999px;
+        padding: 0.35rem 0.95rem;
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: #1B4332;
+        margin-bottom: 0.35rem;
+    }
+    .bb-winner-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.85rem;
+        background: linear-gradient(135deg, #ECFDF5 0%, #DCFCE7 100%);
+        border: 1.5px solid #86EFAC;
+        border-left: 6px solid #15803D;
+        border-radius: 16px;
+        padding: 0.95rem 1.25rem;
+        margin: 0.3rem 0 0.6rem 0;
+        box-shadow: 0 6px 18px rgba(21, 128, 61, 0.10);
+        animation: fadeSlideUp 0.4s ease-out both;
+    }
+    .bb-winner-kicker {
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #166534;
+    }
+    .bb-winner-title {
+        font-size: 1.28rem;
+        font-weight: 800;
+        color: #064E3B;
+        line-height: 1.25;
+        margin-top: 0.15rem;
+    }
+    .bb-winner-sub {
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #14532D;
+        margin-top: 0.2rem;
+    }
+    .bb-winner-chip {
+        background: #15803D;
+        color: #FFFFFF;
+        font-size: 0.95rem;
+        font-weight: 800;
+        padding: 0.48rem 0.95rem;
+        border-radius: 12px;
+        white-space: nowrap;
+    }
+    .bb-khata-card {
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid #D1DDD5;
+        border-radius: 16px;
+        padding: 1rem 1.2rem;
+        margin-top: 0.35rem;
+        box-shadow: 0 6px 18px rgba(27, 67, 50, 0.06);
+    }
+    .bb-khata-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.6rem;
+    }
+    .bb-khata-track {
+        position: relative;
+        width: 100%;
+        height: 22px;
+        background: #E2E8F0;
+        border-radius: 999px;
+        overflow: visible;
+        margin: 0.85rem 0 0.5rem 0;
+    }
+    .bb-khata-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.35s ease;
+    }
+    .bb-khata-marker {
+        position: absolute;
+        top: -6px;
+        width: 4px;
+        height: 34px;
+        background: #0F172A;
+        border-radius: 2px;
+        transform: translateX(-50%);
+    }
+    .bb-khata-marker-lbl {
+        position: absolute;
+        top: -24px;
+        transform: translateX(-50%);
+        font-size: 0.72rem;
+        font-weight: 800;
+        color: #0F172A;
+        white-space: nowrap;
+        background: #F8FAFC;
+        border: 1px solid #CBD5E1;
+        border-radius: 6px;
+        padding: 0.05rem 0.35rem;
+    }
+    .bb-khata-legend {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: #334155;
+        margin-top: 0.3rem;
+    }
+    .bb-expense-strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0.5rem;
+        margin-top: 0.85rem;
+    }
+    .bb-msp-card {
+        background: rgba(255, 255, 255, 0.94);
+        border: 1.5px solid #CBD5E1;
+        border-radius: 16px;
+        padding: 1.05rem 1.25rem;
+        margin-bottom: 0.75rem;
+        box-shadow: 0 6px 18px rgba(27, 67, 50, 0.06);
+        animation: fadeSlideUp 0.4s ease-out both;
+    }
+    .bb-msp-top {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.6rem;
+        margin-bottom: 0.6rem;
+    }
+    .bb-msp-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 0.7rem;
+        margin: 0.65rem 0;
+    }
+    .bb-msp-box {
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 12px;
+        padding: 0.65rem 0.85rem;
+    }
+    .bb-scheme-card {
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border: 1px solid #D1DDD5;
+        border-radius: 16px;
+        padding: 1rem 1.15rem;
+        height: 100%;
+        margin-bottom: 0.55rem;
+        box-shadow: 0 6px 18px rgba(27, 67, 50, 0.06);
+        animation: fadeSlideUp 0.42s ease-out both;
+        transition: transform 0.22s ease, box-shadow 0.22s ease;
+    }
+    .bb-scheme-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 22px rgba(27, 67, 50, 0.10);
+    }
+    .bb-scheme-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.55rem;
+        margin-bottom: 0.45rem;
+    }
+    .bb-scheme-title {
+        font-size: 1.04rem;
+        font-weight: 800;
+        color: #1B4332;
+        line-height: 1.3;
+    }
+    .bb-scheme-text {
+        font-size: 0.91rem;
+        line-height: 1.55;
+        color: #334155;
+        margin: 0 0 0.45rem 0;
+    }
+    .bb-scheme-meta {
+        font-size: 0.83rem;
+        line-height: 1.48;
+        color: #475569;
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+        padding: 0.5rem 0.7rem;
+        margin-bottom: 0.45rem;
+    }
+    .bb-scheme-foot {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #166534;
+    }
+    .bb-scheme-link {
+        color: #1D4ED8 !important;
+        text-decoration: none;
+        font-weight: 700;
+    }
+    .bb-scheme-link:hover {
+        text-decoration: underline;
+    }
+    @media (max-width: 900px) {
+        .bb-expense-strip,
+        .bb-msp-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
     }
     /* Clean light code preview & JSON viewer */
     [data-testid="stCodeBlock"] pre,
@@ -1027,6 +1280,178 @@ def make_per_crop_mape_chart(eval_data: Dict[str, Any]) -> go.Figure:
     return fig
 
 
+def _compact_html(snippet: str) -> str:
+    """Collapse whitespace so Streamlit Markdown never treats HTML lines as code."""
+    return re.sub(r"\s+", " ", snippet).strip()
+
+
+def make_mandi_profit_chart(comp_df: pd.DataFrame, is_mr: bool, crop_label: str) -> go.Figure:
+    """Horizontal bar chart comparing Net Take-Home Profit across top 5 nearby mandis."""
+    plot_df = comp_df.sort_values("net_profit", ascending=True).copy()
+    labels = [
+        (
+            f"{row.mandi_mr} ({row.mandi})"
+            if is_mr
+            else f"{row.mandi} ({row.mandi_mr})"
+        )
+        + (" ★" if row.is_best else "")
+        for row in plot_df.itertuples(index=False)
+    ]
+    colors = [
+        "#15803D" if row.is_best else ("#0F766E" if row.is_home else "#3B82F6")
+        for row in plot_df.itertuples(index=False)
+    ]
+    vals = plot_df["net_profit"].tolist()
+    custom = plot_df[
+        ["distance_km", "modal_price", "transport_cost", "mandi_fees", "extra_vs_local_inr"]
+    ].to_numpy()
+
+    hover_tpl = (
+        "<b>%{y}</b><br>"
+        "निव्वळ नफा: ₹%{x:,.0f}<br>"
+        "अंतर: %{customdata[0]:.1f} km<br>"
+        "बाजारभाव: ₹%{customdata[1]:,.0f}/qtl<br>"
+        "वाहतूक: ₹%{customdata[2]:,.0f}<br>"
+        "हमाली+आडत: ₹%{customdata[3]:,.0f}<br>"
+        "स्थानिकपेक्षा फरक: ₹%{customdata[4]:+,.0f}<extra></extra>"
+        if is_mr
+        else "<b>%{y}</b><br>"
+        "Net Profit: ₹%{x:,.0f}<br>"
+        "Est. Road Dist: %{customdata[0]:.1f} km<br>"
+        "Modal Rate: ₹%{customdata[1]:,.0f}/qtl<br>"
+        "Transport: ₹%{customdata[2]:,.0f}<br>"
+        "Fees: ₹%{customdata[3]:,.0f}<br>"
+        "vs Local: ₹%{customdata[4]:+,.0f}<extra></extra>"
+    )
+
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                y=labels,
+                x=vals,
+                orientation="h",
+                marker_color=colors,
+                text=[f"₹{v:,.0f}" for v in vals],
+                textposition="outside",
+                customdata=custom,
+                hovertemplate=hover_tpl,
+            )
+        ]
+    )
+    max_val = max(vals) if vals else 1.0
+    min_val = min(vals) if vals else 0.0
+    x_low = min(0.0, min_val * 1.15)
+    x_high = max(max_val * 1.24, 1.0)
+    title_txt = (
+        f"{crop_label} — जवळच्या ५ बाजारांमधील निव्वळ नफा तुलना (₹)"
+        if is_mr
+        else f"{crop_label} — Net Take-Home Profit Across Top 5 Nearby Mandis (₹)"
+    )
+    x_title = (
+        "अंदाजित निव्वळ नफा (₹) — वाहतूक व शुल्क वजा करून"
+        if is_mr
+        else "Estimated Net Take-Home Profit (₹) — After Transport & Fees"
+    )
+    fig.update_layout(
+        template="plotly_white",
+        title=dict(text=title_txt, x=0.01, font=dict(size=15, color="#1B4332")),
+        height=320,
+        margin=dict(l=16, r=36, t=52, b=36),
+        xaxis=dict(title=x_title, range=[x_low, x_high], gridcolor="#E2E8F0"),
+        yaxis=dict(title=""),
+    )
+    return fig
+
+
+def _style_mandi_compare_df(comp_df: pd.DataFrame, is_mr: bool):
+    """Build a crisp, styled comparison table for the Net-Profit Mandi Comparator."""
+    if is_mr:
+        display_df = pd.DataFrame(
+            {
+                "क्रम": comp_df["rank"],
+                "बाजार समिती": [
+                    f"{r.mandi_mr} ({r.mandi})"
+                    + (" ⭐ सर्वोत्तम" if r.is_best else "")
+                    + (" • स्थानिक" if r.is_home else "")
+                    for r in comp_df.itertuples(index=False)
+                ],
+                "अंतर (km)": comp_df["distance_km"],
+                "बाजारभाव (₹/qtl)": comp_df["modal_price"],
+                "वाहतूक (₹)": comp_df["transport_cost"],
+                "शुल्क व हमाली (₹)": comp_df["mandi_fees"],
+                "निव्वळ नफा (₹)": comp_df["net_profit"],
+                "निव्वळ (₹/qtl)": comp_df["net_per_qtl"],
+                "स्थानिकपेक्षा (₹)": comp_df["extra_vs_local_inr"],
+            }
+        )
+        fmt = {
+            "अंतर (km)": "{:.1f}",
+            "बाजारभाव (₹/qtl)": "₹{:,.0f}",
+            "वाहतूक (₹)": "₹{:,.0f}",
+            "शुल्क व हमाली (₹)": "₹{:,.0f}",
+            "निव्वळ नफा (₹)": "₹{:,.0f}",
+            "निव्वळ (₹/qtl)": "₹{:,.0f}",
+            "स्थानिकपेक्षा (₹)": "₹{:+,.0f}",
+        }
+        best_col = "बाजार समिती"
+        diff_col = "स्थानिकपेक्षा (₹)"
+    else:
+        display_df = pd.DataFrame(
+            {
+                "Rank": comp_df["rank"],
+                "Mandi": [
+                    f"{r.mandi}"
+                    + (" ⭐ Best" if r.is_best else "")
+                    + (" • Home" if r.is_home else "")
+                    for r in comp_df.itertuples(index=False)
+                ],
+                "Distance (km)": comp_df["distance_km"],
+                "Modal Rate (₹/qtl)": comp_df["modal_price"],
+                "Transport (₹)": comp_df["transport_cost"],
+                "Fees (₹)": comp_df["mandi_fees"],
+                "Net Profit (₹)": comp_df["net_profit"],
+                "Net (₹/qtl)": comp_df["net_per_qtl"],
+                "vs Local (₹)": comp_df["extra_vs_local_inr"],
+            }
+        )
+        fmt = {
+            "Distance (km)": "{:.1f}",
+            "Modal Rate (₹/qtl)": "₹{:,.0f}",
+            "Transport (₹)": "₹{:,.0f}",
+            "Fees (₹)": "₹{:,.0f}",
+            "Net Profit (₹)": "₹{:,.0f}",
+            "Net (₹/qtl)": "₹{:,.0f}",
+            "vs Local (₹)": "₹{:+,.0f}",
+        }
+        best_col = "Mandi"
+        diff_col = "vs Local (₹)"
+
+    is_best_flags = comp_df["is_best"].tolist()
+
+    def _highlight_row(row: pd.Series) -> list[str]:
+        if is_best_flags[row.name]:
+            return ["background-color: #DCFCE7; color: #14532D; font-weight: 700;"] * len(row)
+        return [""] * len(row)
+
+    def _color_diff(val: object) -> str:
+        try:
+            num = float(val)
+        except Exception:
+            return ""
+        if num > 0:
+            return "color: #15803D; font-weight: 700;"
+        if num < 0:
+            return "color: #B91C1C; font-weight: 700;"
+        return "color: #475569;"
+
+    _ = best_col
+    return (
+        display_df.style.apply(_highlight_row, axis=1)
+        .map(_color_diff, subset=[diff_col])
+        .format(fmt)
+    )
+
+
 def _style_eval_dataframe(df_scenarios: pd.DataFrame):
     """Apply subtle color coding to signals and schema validation cells."""
 
@@ -1090,13 +1515,16 @@ with hdr_left:
 st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
 
 # ---------------------------------------------------------------------------
-# Two Main Views: Field Mode & Analyst & Eval Dashboard
+# Three Main Views: Field Mode, Analyst & Eval Dashboard, and Farmer Tools
 # ---------------------------------------------------------------------------
 tab_field_lbl = "🌾 शेतकरी मोड (Field Mode)" if is_mr else "🌾 Field Mode (शेतकरी मोड)"
 tab_analyst_lbl = (
     "📊 विश्लेषक व मूल्यमापन डॅशबोर्ड" if is_mr else "📊 Analyst & Eval Dashboard"
 )
-tab_field, tab_analyst = st.tabs([tab_field_lbl, tab_analyst_lbl])
+tab_tools_lbl = (
+    "🚜 शेतकरी साधने (Farmer Tools)" if is_mr else "🚜 Farmer Tools (शेतकरी साधने)"
+)
+tab_field, tab_analyst, tab_tools = st.tabs([tab_field_lbl, tab_analyst_lbl, tab_tools_lbl])
 
 # ---------------------------------------------------------------------------
 # TAB 1: FIELD MODE (Uncluttered, Mobile-Friendly + City Search)
@@ -1426,3 +1854,455 @@ with tab_analyst:
                 hide_index=True,
                 height=340,
             )
+
+# ---------------------------------------------------------------------------
+# TAB 3: FARMER TOOLS (Where to Sell, Farm Khata, Govt Schemes & MSP)
+# ---------------------------------------------------------------------------
+with tab_tools:
+    crop_disp = (
+        f"{summary.commodity_mr} ({summary.commodity})"
+        if is_mr
+        else f"{summary.commodity} ({summary.commodity_mr})"
+    )
+    mandi_disp = (
+        f"{summary.mandi_mr} ({summary.mandi})"
+        if is_mr
+        else f"{summary.mandi} ({summary.mandi_mr})"
+    )
+    ctx_txt = (
+        f"📍 निवडलेला बाजार: {mandi_disp} &nbsp;|&nbsp; 🌱 पीक: {crop_disp} &nbsp;|&nbsp; आजचा भाव: ₹{summary.latest_modal_price:,.0f}/क्विंटल"
+        if is_mr
+        else f"📍 Selected Mandi: {mandi_disp} &nbsp;|&nbsp; 🌱 Crop: {crop_disp} &nbsp;|&nbsp; Modal Rate: ₹{summary.latest_modal_price:,.0f}/qtl"
+    )
+    st.markdown(f'<div class="bb-context-strip">{ctx_txt}</div>', unsafe_allow_html=True)
+
+    sub_lbl_1 = (
+        "🚚 कोठे विक्री करावी?" if is_mr else "🚚 Where Should I Sell?"
+    )
+    sub_lbl_2 = (
+        "📒 शेती खाते (खर्च व नफा)" if is_mr else "📒 Farm Khata (Break-Even)"
+    )
+    sub_lbl_3 = (
+        "🏛️ सरकारी योजना व MSP" if is_mr else "🏛️ Govt Schemes & MSP"
+    )
+    sub_compare, sub_khata, sub_schemes = st.tabs([sub_lbl_1, sub_lbl_2, sub_lbl_3])
+
+    # ---- SECTION 1: Net-Profit Mandi Comparator ----
+    with sub_compare:
+        st.caption(
+            "स्थानिक व जवळच्या ४ प्रमुख महाराष्ट्र बाजार समित्यांमधील वाहतूक, हमाली आणि आडत वजा करून सर्वाधिक निव्वळ नफा देणारा बाजार शोधा."
+            if is_mr
+            else "Compare your home mandi against the 4 nearest Maharashtra mandis after deducting estimated road transport, hamali, and commission fees."
+        )
+        c1, c2, c3, c4 = st.columns(4)
+        with c1:
+            qty_qtl = st.number_input(
+                "प्रमाण (क्विंटल)" if is_mr else "Quantity (Quintals)",
+                min_value=1.0,
+                max_value=5000.0,
+                value=20.0,
+                step=1.0,
+                key="ft_comp_qty",
+            )
+        with c2:
+            transport_rate = st.number_input(
+                "वाहतूक दर (₹/किमी)" if is_mr else "Transport Cost (₹/km)",
+                min_value=0.0,
+                max_value=500.0,
+                value=25.0,
+                step=5.0,
+                key="ft_comp_transport",
+            )
+        with c3:
+            hamali_rate = st.number_input(
+                "हमाली / लोडिंग (₹/क्विंटल)" if is_mr else "Hamali / Loading (₹/qtl)",
+                min_value=0.0,
+                max_value=500.0,
+                value=20.0,
+                step=5.0,
+                key="ft_comp_hamali",
+            )
+        with c4:
+            comm_pct = st.number_input(
+                "आडत / बाजार शुल्क (%)" if is_mr else "Commission / APMC Fee (%)",
+                min_value=0.0,
+                max_value=15.0,
+                value=2.0,
+                step=0.25,
+                key="ft_comp_comm",
+            )
+
+        comp_df = compare_mandi_net_profit(
+            df=df_all,
+            home_mandi=mandi,
+            crop=commodity,
+            quantity_qtl=float(qty_qtl),
+            transport_rate_per_km_trip=float(transport_rate),
+            hamali_per_qtl=float(hamali_rate),
+            commission_pct=float(comm_pct),
+            top_n=5,
+        )
+        winner = comp_df.iloc[0]
+        extra_gain = float(winner["extra_vs_local_inr"])
+        win_net = float(winner["net_profit"])
+        win_name_mr = str(winner["mandi_mr"])
+        win_name_en = str(winner["mandi"])
+        win_dist = float(winner["distance_km"])
+
+        if bool(winner["is_home"]):
+            winner_title = (
+                f"सर्वोत्तम बाजार: {win_name_mr} ({win_name_en}) — स्थानिक बाजारच सर्वोत्तम!"
+                if is_mr
+                else f"Best Mandi: {win_name_en} ({win_name_mr}) — Selling Locally Wins!"
+            )
+            winner_sub = (
+                f"निव्वळ नफा ₹{win_net:,.0f} (₹{float(winner['net_per_qtl']):,.0f}/क्विंटल) • अतिरिक्त वाहतूक खर्च वाचतो."
+                if is_mr
+                else f"Net take-home ₹{win_net:,.0f} (₹{float(winner['net_per_qtl']):,.0f}/qtl) • Saves extra transport cost."
+            )
+            chip_txt = "स्थानिक सर्वोत्तम" if is_mr else "Local Winner"
+        else:
+            winner_title = (
+                f"सर्वोत्तम बाजार: {win_name_mr} — निव्वळ नफा ₹{win_net:,.0f} (स्थानिक बाजारापेक्षा ₹{extra_gain:,.0f} जास्त)"
+                if is_mr
+                else f"Best Mandi: {win_name_en} — Net Profit ₹{win_net:,.0f} (₹{extra_gain:,.0f} more than local)"
+            )
+            winner_sub = (
+                f"अंदाजित रस्ता अंतर: {win_dist:.1f} किमी • बाजारभाव: ₹{float(winner['modal_price']):,.0f}/क्विंटल • वाहतूक खर्च: ₹{float(winner['transport_cost']):,.0f}"
+                if is_mr
+                else f"Est. road distance: {win_dist:.1f} km • Modal rate: ₹{float(winner['modal_price']):,.0f}/qtl • Transport: ₹{float(winner['transport_cost']):,.0f}"
+            )
+            chip_txt = f"+₹{extra_gain:,.0f}"
+
+        st.markdown(
+            _compact_html(
+                f"""
+                <div class="bb-winner-banner">
+                  <div>
+                    <div class="bb-winner-kicker">{"🏆 नफा तुलना निकाल" if is_mr else "🏆 Winner Recommendation"}</div>
+                    <div class="bb-winner-title">{html.escape(winner_title)}</div>
+                    <div class="bb-winner-sub">{html.escape(winner_sub)}</div>
+                  </div>
+                  <div class="bb-winner-chip">{html.escape(chip_txt)}</div>
+                </div>
+                """
+            ),
+            unsafe_allow_html=True,
+        )
+
+        st.plotly_chart(
+            make_mandi_profit_chart(comp_df, is_mr=is_mr, crop_label=crop_disp),
+            width="stretch",
+        )
+        st.dataframe(
+            _style_mandi_compare_df(comp_df, is_mr=is_mr),
+            width="stretch",
+            hide_index=True,
+        )
+        st.caption(
+            "टीप: अंतर Haversine सूत्र × 1.25 रोड फॅक्टर वापरून अंदाजे मोजले आहे. प्रत्यक्ष भाडे वाहनाच्या प्रकारानुसार बदलू शकते."
+            if is_mr
+            else "Note: Road distances are estimated via Haversine × 1.25 road factor; actual freight may vary by vehicle type and route."
+        )
+
+    # ---- SECTION 2: Farm Khata & Break-Even Calculator ----
+    with sub_khata:
+        st.caption(
+            "हंगामातील एकूण खर्च टाका आणि आजच्या बाजारभावात तुम्ही नफ्यात आहात की तोट्यात ते त्वरित पहा."
+            if is_mr
+            else "Enter your season expenses to see your exact break-even ₹/quintal rate and whether today's mandi price puts you in profit."
+        )
+        kh1, kh2, kh3 = st.columns(3)
+        with kh1:
+            seed_cost = st.number_input(
+                "बियाणे / रोपे (₹)" if is_mr else "Seeds / Plants (₹)",
+                min_value=0.0,
+                max_value=5000000.0,
+                value=6000.0,
+                step=500.0,
+                key="ft_kh_seed",
+            )
+        with kh2:
+            fert_cost = st.number_input(
+                "खते व औषधे (₹)" if is_mr else "Fertilizer & Pesticides (₹)",
+                min_value=0.0,
+                max_value=5000000.0,
+                value=8000.0,
+                step=500.0,
+                key="ft_kh_fert",
+            )
+        with kh3:
+            labor_cost = st.number_input(
+                "मजुरी (₹)" if is_mr else "Labor Cost (₹)",
+                min_value=0.0,
+                max_value=5000000.0,
+                value=10000.0,
+                step=500.0,
+                key="ft_kh_labor",
+            )
+
+        kh4, kh5 = st.columns(2)
+        with kh4:
+            other_cost = st.number_input(
+                "पाणी / वाहतूक / इतर खर्च (₹)" if is_mr else "Irrigation / Transport / Other (₹)",
+                min_value=0.0,
+                max_value=5000000.0,
+                value=4000.0,
+                step=500.0,
+                key="ft_kh_other",
+            )
+        with kh5:
+            exp_yield = st.number_input(
+                "अंदाजित उत्पादन (क्विंटल)" if is_mr else "Expected Yield (Quintals)",
+                min_value=1.0,
+                max_value=5000.0,
+                value=20.0,
+                step=1.0,
+                key="ft_kh_yield",
+            )
+
+        kh_res = calculate_farm_khata(
+            quantity_qtl=float(exp_yield),
+            current_modal_price=float(summary.latest_modal_price),
+            seed_cost=float(seed_cost),
+            fertilizer_cost=float(fert_cost),
+            labor_cost=float(labor_cost),
+            irrigation_other_cost=float(other_cost),
+        )
+
+        kp1, kp2, kp3 = st.columns(3)
+        with kp1:
+            st.markdown(
+                render_kpi_card_html(
+                    label="एकूण खर्च (Total Cost)" if is_mr else "Total Season Cost",
+                    value=f"₹{kh_res.total_cost:,.0f}",
+                    caption=(
+                        f"{kh_res.quantity_qtl:,.1f} क्विंटलसाठी एकूण गुंतवणूक"
+                        if is_mr
+                        else f"Total investment for {kh_res.quantity_qtl:,.1f} qtl"
+                    ),
+                    accent="#1B4332",
+                ),
+                unsafe_allow_html=True,
+            )
+        with kp2:
+            gap_sign = "+" if kh_res.price_gap_per_qtl >= 0 else ""
+            gap_badge = f"{gap_sign}₹{kh_res.price_gap_per_qtl:,.0f}/qtl"
+            st.markdown(
+                render_kpi_card_html(
+                    label="ना-नफा ना-तोटा दर" if is_mr else "Break-Even Rate (₹/qtl)",
+                    value=f"₹{kh_res.breakeven_price_per_qtl:,.0f}/qtl",
+                    caption=(
+                        f"आजचा बाजारभाव: ₹{kh_res.current_modal_price:,.0f}/qtl"
+                        if is_mr
+                        else f"Today's mandi rate: ₹{kh_res.current_modal_price:,.0f}/qtl"
+                    ),
+                    accent="#15803D" if kh_res.is_profitable else "#DC2626",
+                    badge_text=gap_badge,
+                    badge_bg="#DCFCE7" if kh_res.is_profitable else "#FEE2E2",
+                    badge_fg="#166534" if kh_res.is_profitable else "#B91C1C",
+                ),
+                unsafe_allow_html=True,
+            )
+        with kp3:
+            net_sign = "+" if kh_res.net_profit_or_loss >= 0 else ""
+            status_lbl = kh_res.status_label_mr if is_mr else kh_res.status_label_en
+            st.markdown(
+                render_kpi_card_html(
+                    label="अंदाजित निव्वळ नफा / तोटा" if is_mr else "Estimated Net Profit / Loss",
+                    value=f"{net_sign}₹{kh_res.net_profit_or_loss:,.0f}",
+                    caption=(
+                        f"अपेक्षित उत्पन्न: ₹{kh_res.expected_revenue:,.0f} • ROI: {kh_res.roi_pct:+.1f}%"
+                        if is_mr
+                        else f"Revenue: ₹{kh_res.expected_revenue:,.0f} • ROI: {kh_res.roi_pct:+.1f}%"
+                    ),
+                    accent="#15803D" if kh_res.is_profitable else "#DC2626",
+                    badge_text=status_lbl,
+                    badge_bg="#DCFCE7" if kh_res.is_profitable else "#FEE2E2",
+                    badge_fg="#166534" if kh_res.is_profitable else "#B91C1C",
+                ),
+                unsafe_allow_html=True,
+            )
+
+        # Visual Break-Even Progress / Comparison Bar
+        scale_max = max(kh_res.current_modal_price, kh_res.breakeven_price_per_qtl, 1.0) * 1.25
+        price_pct = min(100.0, max(2.0, (kh_res.current_modal_price / scale_max) * 100.0))
+        be_pct = min(96.0, max(4.0, (kh_res.breakeven_price_per_qtl / scale_max) * 100.0))
+        bar_color = "#15803D" if kh_res.is_profitable else "#DC2626"
+        pill_bg = "#DCFCE7" if kh_res.is_profitable else "#FEE2E2"
+        pill_fg = "#166534" if kh_res.is_profitable else "#B91C1C"
+        kh_msg = kh_res.message_mr if is_mr else kh_res.message_en
+        be_marker_txt = (
+            f"खर्च दर ₹{kh_res.breakeven_price_per_qtl:,.0f}"
+            if is_mr
+            else f"Break-Even ₹{kh_res.breakeven_price_per_qtl:,.0f}"
+        )
+
+        tot = kh_res.total_cost if kh_res.total_cost > 0 else 1.0
+        s_pct = kh_res.seed_cost / tot * 100.0
+        f_pct = kh_res.fertilizer_cost / tot * 100.0
+        l_pct = kh_res.labor_cost / tot * 100.0
+        o_pct = kh_res.irrigation_other_cost / tot * 100.0
+
+        st.markdown(
+            _compact_html(
+                f"""
+                <div class="bb-khata-card">
+                  <div class="bb-khata-head">
+                    <span style="font-weight:800;color:#1B4332;font-size:1rem;">
+                      {"बाजारभाव विरुद्ध ना-नफा ना-तोटा तुलना" if is_mr else "Today's Mandi Rate vs. Break-Even Cost"}
+                    </span>
+                    <span class="bb-kpi-badge" style="background:{pill_bg};color:{pill_fg};font-size:0.82rem;padding:0.24rem 0.72rem;">
+                      {html.escape(kh_res.status_label_mr if is_mr else kh_res.status_label_en)}
+                    </span>
+                  </div>
+                  <div style="height:1.15rem;"></div>
+                  <div class="bb-khata-track">
+                    <div class="bb-khata-fill" style="width:{price_pct:.1f}%;background:{bar_color};"></div>
+                    <div class="bb-khata-marker" style="left:{be_pct:.1f}%;"></div>
+                    <div class="bb-khata-marker-lbl" style="left:{be_pct:.1f}%;">{html.escape(be_marker_txt)}</div>
+                  </div>
+                  <div class="bb-khata-legend">
+                    <span>{"₹0/क्विंटल" if is_mr else "₹0/qtl"}</span>
+                    <span style="color:{bar_color};">{"आजचा भाव" if is_mr else "Mandi Rate"}: ₹{kh_res.current_modal_price:,.0f}/qtl</span>
+                    <span>₹{scale_max:,.0f}/qtl</span>
+                  </div>
+                  <p style="font-size:0.93rem;color:#334155;margin:0.55rem 0 0 0;font-weight:600;">
+                    {html.escape(kh_msg)}
+                  </p>
+                  <div class="bb-expense-strip">
+                    <div class="bb-w-chip"><div class="bb-w-val">₹{kh_res.seed_cost:,.0f}</div><div class="bb-w-lbl">{"बियाणे" if is_mr else "Seeds"} ({s_pct:.0f}%)</div></div>
+                    <div class="bb-w-chip"><div class="bb-w-val">₹{kh_res.fertilizer_cost:,.0f}</div><div class="bb-w-lbl">{"खते/औषधे" if is_mr else "Fertilizer"} ({f_pct:.0f}%)</div></div>
+                    <div class="bb-w-chip"><div class="bb-w-val">₹{kh_res.labor_cost:,.0f}</div><div class="bb-w-lbl">{"मजुरी" if is_mr else "Labor"} ({l_pct:.0f}%)</div></div>
+                    <div class="bb-w-chip"><div class="bb-w-val">₹{kh_res.irrigation_other_cost:,.0f}</div><div class="bb-w-lbl">{"पाणी/इतर" if is_mr else "Other"} ({o_pct:.0f}%)</div></div>
+                  </div>
+                </div>
+                """
+            ),
+            unsafe_allow_html=True,
+        )
+
+    # ---- SECTION 3: Government Schemes & MSP Quick-Checker (2026–27) ----
+    with sub_schemes:
+        msp_res = check_msp_status(commodity, summary.latest_modal_price)
+        if msp_res.is_msp_covered and msp_res.msp_inr is not None:
+            above = bool(msp_res.is_above_msp)
+            accent_c = "#15803D" if above else "#DC2626"
+            b_bg = "#DCFCE7" if above else "#FEE2E2"
+            b_fg = "#166534" if above else "#B91C1C"
+            badge_txt = msp_res.badge_mr if is_mr else msp_res.badge_en
+            msp_val_txt = f"₹{msp_res.msp_inr:,.0f}/qtl"
+            diff_val_txt = f"₹{float(msp_res.diff_inr):+,.0f}/qtl ({float(msp_res.diff_pct):+.1f}%)"
+        else:
+            accent_c = "#1D4ED8"
+            b_bg = "#DBEAFE"
+            b_fg = "#1E40AF"
+            badge_txt = msp_res.badge_mr if is_mr else msp_res.badge_en
+            msp_val_txt = "लागू नाही" if is_mr else "Not Covered (Market-Driven)"
+            diff_val_txt = "बाजारभाव आधारित" if is_mr else "No Central MSP"
+
+        msp_title = (
+            f"हमीभाव (MSP) तपासणी — {msp_res.crop_mr} ({msp_res.crop}) • {msp_res.season_mr}"
+            if is_mr
+            else f"MSP Quick-Check — {msp_res.crop} ({msp_res.crop_mr}) • {msp_res.season}"
+        )
+        msp_variety = msp_res.variety_mr if is_mr else msp_res.variety_en
+        msp_agency = msp_res.agency_mr if is_mr else msp_res.agency_en
+        msp_note = msp_res.note_mr if is_mr else msp_res.note_en
+
+        st.markdown(
+            _compact_html(
+                f"""
+                <div class="bb-msp-card" style="border-left:6px solid {accent_c};">
+                  <div class="bb-msp-top">
+                    <div>
+                      <div style="font-size:1.12rem;font-weight:800;color:#1B4332;">{html.escape(msp_title)}</div>
+                      <div style="font-size:0.84rem;color:#475569;font-weight:600;margin-top:0.15rem;">{html.escape(msp_variety)}</div>
+                    </div>
+                    <span class="bb-kpi-badge" style="background:{b_bg};color:{b_fg};font-size:0.84rem;padding:0.28rem 0.8rem;">{html.escape(badge_txt)}</span>
+                  </div>
+                  <div class="bb-msp-grid">
+                    <div class="bb-msp-box">
+                      <div class="bb-w-lbl">{"आजचा मंडी भाव" if is_mr else "Today's Mandi Modal Rate"}</div>
+                      <div class="bb-w-val" style="font-size:1.15rem;margin-top:0.15rem;">₹{msp_res.current_modal_price:,.0f}/qtl</div>
+                    </div>
+                    <div class="bb-msp-box">
+                      <div class="bb-w-lbl">{"अधिकृत MSP २०२६–२७" if is_mr else "Official MSP (2026–27)"}</div>
+                      <div class="bb-w-val" style="font-size:1.15rem;color:{accent_c};margin-top:0.15rem;">{html.escape(msp_val_txt)}</div>
+                    </div>
+                    <div class="bb-msp-box">
+                      <div class="bb-w-lbl">{"फरक / स्थिती" if is_mr else "Spread / Status"}</div>
+                      <div class="bb-w-val" style="font-size:1.06rem;color:{b_fg};margin-top:0.15rem;">{html.escape(diff_val_txt)}</div>
+                    </div>
+                  </div>
+                  <p class="bb-scheme-text" style="margin-bottom:0.25rem;">{html.escape(msp_note)}</p>
+                  <div style="font-size:0.82rem;font-weight:700;color:#475569;">
+                    {"संबंधित संस्था / आधार:" if is_mr else "Procurement / Support Agency:"} {html.escape(msp_agency)}
+                  </div>
+                </div>
+                """
+            ),
+            unsafe_allow_html=True,
+        )
+
+        # Compact 5-crop MSP reference table
+        with st.expander(
+            "📋 सर्व ५ पिकांचा २०२६–२७ MSP संदर्भ तक्ता" if is_mr else "📋 All 5 Crops — 2026–27 MSP Reference",
+            expanded=False,
+        ):
+            ref_rows = []
+            for c_key, info in MSP_REFERENCE_2026_27.items():
+                c_mr = COMMODITY_NAMES_MR.get(c_key, c_key)
+                msp_str = (
+                    f"₹{info['msp_inr']:,.0f}/qtl"
+                    if info["is_msp_covered"] and info["msp_inr"] is not None
+                    else ("हमीभाव नाही (बाजारभाव आधारित)" if is_mr else "Non-MSP (Market-Driven)")
+                )
+                ref_rows.append(
+                    {
+                        ("पीक" if is_mr else "Crop"): f"{c_mr} ({c_key})" if is_mr else f"{c_key} ({c_mr})",
+                        ("हंगाम / प्रकार" if is_mr else "Season / Type"): info["season_mr"] if is_mr else info["season"],
+                        ("अधिकृत MSP २०२६–२७" if is_mr else "MSP (2026–27)"): msp_str,
+                        ("तपशील" if is_mr else "Details"): info["variety_mr"] if is_mr else info["variety_en"],
+                    }
+                )
+            st.dataframe(pd.DataFrame(ref_rows), width="stretch", hide_index=True)
+
+        st.markdown(
+            f"#### {'प्रमुख महाराष्ट्र व केंद्र सरकारी योजना (२०२६–२७)' if is_mr else 'Key Maharashtra & Central Farmer Schemes (2026–27)'}"
+        )
+        schemes = get_maharashtra_schemes()
+        for row_start in range(0, len(schemes), 2):
+            sc_cols = st.columns(2)
+            for idx, col in enumerate(sc_cols):
+                pos = row_start + idx
+                if pos >= len(schemes):
+                    continue
+                sch = schemes[pos]
+                with col:
+                    s_title = sch["title_mr"] if is_mr else sch["title_en"]
+                    s_badge = sch["badge_mr"] if is_mr else sch["badge_en"]
+                    s_ben = sch["benefit_mr"] if is_mr else sch["benefit_en"]
+                    s_docs = sch["docs_mr"] if is_mr else sch["docs_en"]
+                    s_act = sch["action_mr"] if is_mr else sch["action_en"]
+                    s_docs_lbl = "आवश्यक कागदपत्रे:" if is_mr else "Required Docs:"
+                    s_url_lbl = sch["url_label_mr"] if is_mr else sch["url_label_en"]
+                    st.markdown(
+                        _compact_html(
+                            f"""
+                            <div class="bb-scheme-card" style="border-top:4px solid {sch['accent']};">
+                              <div class="bb-scheme-head">
+                                <div class="bb-scheme-title">{html.escape(s_title)}</div>
+                                <span class="bb-kpi-badge" style="background:{sch['accent']}1A;color:{sch['accent']};border:1px solid {sch['accent']}44;">{html.escape(s_badge)}</span>
+                              </div>
+                              <p class="bb-scheme-text">{html.escape(s_ben)}</p>
+                              <div class="bb-scheme-meta"><b>{html.escape(s_docs_lbl)}</b> {html.escape(s_docs)}</div>
+                              <div class="bb-scheme-foot">
+                                <span>📞 {html.escape(s_act)}</span>
+                                <a class="bb-scheme-link" href="{html.escape(sch['url'])}" target="_blank" rel="noopener noreferrer">{html.escape(s_url_lbl)} ↗</a>
+                              </div>
+                            </div>
+                            """
+                        ),
+                        unsafe_allow_html=True,
+                    )
